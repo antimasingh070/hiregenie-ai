@@ -26,3 +26,5 @@ class User(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    resume_url = Column(String, nullable=True)
+    resume_filename = Column(String, nullable=True)

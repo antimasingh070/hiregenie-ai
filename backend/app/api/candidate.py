@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.job import Job
 from app.models.application import Application
 from app.api.deps import require_role
+from app.models.interview import Interview
 
 router = APIRouter(prefix="/candidate", tags=["Candidate"])
 
@@ -92,24 +93,55 @@ def browse_jobs(
         for job in jobs
     ]
 
-
 @router.post("/jobs/{job_id}/apply")
-def apply_job(job_id: int, db: Session = Depends(get_db), current_user=Depends(require_role("candidate"))):
+def apply_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("candidate"))
+):
 
-    # 1️⃣ Load resume file
+    # 1️⃣ Resume check
+    if not current_user.resume_url:
+        raise HTTPException(status_code=400, detail="Please upload resume first")
+
+    # 2️⃣ Load resume
     with open(current_user.resume_url, "r", encoding="utf-8", errors="ignore") as f:
         resume_text = f.read()
 
-    # 2️⃣ Extract features
+    # 3️⃣ Extract features
     features = extract_features_from_resume(resume_text)
 
-    # 3️⃣ Create application
+    # 4️⃣ Calculate skill match (basic logic)
+    job = db.query(Job).filter(Job.id == job_id).first()
+
+    job_skills = job.skills or []
+    resume_skills = features.get("skills", [])
+
+    matched = set(job_skills).intersection(set(resume_skills))
+    skills_match_score = int((len(matched) / len(job_skills)) * 100) if job_skills else 0
+
+    # 5️⃣ Save real values
     application = Application(
         user_id=current_user.id,
         job_id=job_id,
-        experience_years=features["experience_years"],
-        skills=features["skills"],
-        status="applied"
+        status="applied",
+
+        resume_url=current_user.resume_url,
+        resume_filename=current_user.resume_filename,
+
+        experience_years=features.get("experience_years", 0),
+        skills=resume_skills,
+        skills_match_score=skills_match_score,
+
+        interview_score=0,
+        technical_score=0,
+        communication_score=0,
+
+        ats_score=skills_match_score,   # initial ATS = skill match
+        ml_confidence=0,
+
+        ai_summary="Resume analyzed. Please complete AI interview.",
+        ai_recommendation="Pending AI interview"
     )
 
     db.add(application)
@@ -118,10 +150,9 @@ def apply_job(job_id: int, db: Session = Depends(get_db), current_user=Depends(r
 
     return {
         "message": "Applied successfully",
-        "features_extracted": features
+        "features_extracted": features,
+        "skills_match_score": skills_match_score
     }
-
-
 @router.get("/applications")
 def my_applications(
     db: Session = Depends(get_db),
@@ -134,19 +165,34 @@ def my_applications(
         .all()
     )
 
-    return [
-        {
+    result = []
+
+    for app, job in data:
+        interview = db.query(Interview).filter(
+            Interview.candidate_id == current_user.id,
+            Interview.job_id == job.id
+        ).order_by(Interview.id.desc()).first()
+
+        result.append({
             "id": app.id,
+            "job_id": job.id,
             "job_title": job.title,
             "company": job.company,
             "location": job.location,
             "skills": job.skills,
             "status": app.status,
             "ats_score": app.ats_score,
+            "interview_score": app.interview_score,
+            "technical_score": app.technical_score,
+            "communication_score": app.communication_score,
+            "ai_summary": app.ai_summary,
+            "ai_recommendation": app.ai_recommendation,
             "resume_filename": app.resume_filename,
-        }
-        for app, job in data
-    ]
+            "interview_id": interview.id if interview else None,
+            "interview_status": interview.status if interview else None,
+        })
+
+    return result
 
 
 @router.post("/profile/resume")
@@ -167,21 +213,26 @@ def upload_resume(
             detail="Only PDF, DOC, or DOCX files are allowed"
         )
 
+    user = db.query(User).filter(User.id == current_user.id).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
     extension = file.filename.split(".")[-1]
-    safe_filename = f"user_{current_user.id}_{uuid4()}.{extension}"
+    safe_filename = f"user_{user.id}_{uuid4()}.{extension}"
     file_path = os.path.join(UPLOAD_DIR, safe_filename)
 
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    current_user.resume_url = file_path
-    current_user.resume_filename = file.filename
+    user.resume_url = file_path
+    user.resume_filename = file.filename
 
     db.commit()
-    db.refresh(current_user)
+    db.refresh(user)
 
     return {
         "message": "Resume uploaded successfully",
-        "resume_url": file_path,
-        "resume_filename": current_user.resume_filename,
+        "resume_url": user.resume_url,
+        "resume_filename": user.resume_filename,
     }

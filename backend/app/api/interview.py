@@ -203,6 +203,24 @@ def get_interview_report(
     answer_details = []
     answers_summary = ""
 
+    # ✅ If report already generated, don't call LLM again
+    if interview.status == "completed" and interview.final_feedback:
+        return {
+            "interview_id": interview.id,
+            "job_id": interview.job_id,
+            "status": interview.status,
+            "total_score": interview.total_score or total_score,
+            "final_feedback": interview.final_feedback,
+            "strengths": interview.strengths or "",
+            "weaknesses": interview.weaknesses or "",
+            "topics_to_study": safe_topics(interview.topics_to_study),
+            "answers": answer_details,
+            "score_formula": {
+                "similarity_score": "40%",
+                "llm_score": "60%",
+                "final_score": "0.4 * similarity_score + 0.6 * llm_score"
+            }
+        }
     for ans in answers:
         q = question_map.get(ans.question_id)
 
@@ -469,32 +487,55 @@ def get_my_interview_analytics(
     }
 
 @router.post("/complete/{application_id}")
-def complete_interview(application_id: int, db: Session = Depends(get_db)):
+def complete_interview(
+    application_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role("candidate"))
+):
+    application = db.query(Application).filter(
+        Application.id == application_id,
+        Application.user_id == current_user.id
+    ).first()
 
-    application = db.query(Application).filter(Application.id == application_id).first()
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
 
-    # 1️⃣ get answers
     answers = db.query(InterviewAnswer).filter(
         InterviewAnswer.application_id == application_id
     ).all()
 
-    # 2️⃣ score
-    scores = calculate_scores(answers)
+    if not answers:
+        raise HTTPException(status_code=400, detail="No answers found")
 
-    application.interview_score = scores["interview_score"]
-    application.technical_score = scores["technical_score"]
-    application.communication_score = scores["communication_score"]
+    total_score = sum([ans.score or 0 for ans in answers])
+    avg_score = total_score / len(answers)
 
-    # 3️⃣ ML prediction
-    result = predict_candidate(application)
+    application.interview_score = avg_score
+    application.technical_score = avg_score
+    application.communication_score = avg_score
 
-    application.ats_score = result["confidence"] * 100
-    application.ai_recommendation = "Selected" if result["selected"] else "Rejected"
+    application.ats_score = round(avg_score, 2)
+
+    if avg_score >= 85:
+        application.ai_recommendation = "Excellent performance"
+        application.status = "shortlisted"
+    elif avg_score >= 70:
+        application.ai_recommendation = "Good performance, recruiter review required"
+        application.status = "interview"
+    elif avg_score >= 50:
+        application.ai_recommendation = "Average performance, improvement needed"
+    else:
+        application.ai_recommendation = "Needs improvement"
+
+    application.ai_summary = (
+        f"Candidate completed AI interview with average score {round(avg_score, 2)}%."
+    )
 
     db.commit()
 
     return {
-        "message": "Interview evaluated",
+        "message": "Interview completed",
         "ats_score": application.ats_score,
-        "decision": application.ai_recommendation
+        "recommendation": application.ai_recommendation,
+        "summary": application.ai_summary
     }

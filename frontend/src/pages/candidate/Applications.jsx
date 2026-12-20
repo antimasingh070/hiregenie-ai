@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../../services/api";
 import PageHeader from "../../components/common/PageHeader";
 
@@ -10,6 +11,10 @@ function Applications() {
     api
       .get("/candidate/applications")
       .then((res) => setApps(res.data))
+      .catch((err) => {
+        console.error(err);
+        alert("Applications load nahi hui");
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -24,59 +29,89 @@ function Applications() {
     <div className="space-y-6">
       <PageHeader
         title="My Applications"
-        subtitle="Track your application status across all jobs."
+        subtitle="Track your application status, AI score and interview feedback."
       />
 
-      <div className="bg-white border overflow-x-auto">
-        {loading ? (
-          <div className="p-8 text-center text-gray-500">
-            Loading applications...
-          </div>
-        ) : (
-          <table className="w-full text-left min-w-[750px]">
-            <thead className="bg-gray-50 text-sm text-gray-500">
-              <tr>
-                <th className="px-5 py-4">Job</th>
-                <th>Company</th>
-                <th>Location</th>
-                <th>Skills</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y">
-              {apps.map((app) => (
-                <tr key={app.id} className="hover:bg-gray-50">
-                  <td className="px-5 py-4 font-medium text-gray-800">
+      {loading ? (
+        <div className="p-8 text-center text-gray-500 bg-white border">
+          Loading applications...
+        </div>
+      ) : apps.length === 0 ? (
+        <div className="p-8 text-center text-gray-500 bg-white border">
+          You have not applied to any jobs yet.
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {apps.map((app) => (
+            <div key={app.id} className="bg-white border p-5 shadow-sm">
+              <div className="flex justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold text-gray-900">
                     {app.job_title}
-                  </td>
-                  <td className="text-sm text-gray-600">{app.company}</td>
-                  <td className="text-sm text-gray-600">{app.location}</td>
-                  <td className="text-sm text-gray-600">{app.skills}</td>
-                  <td>
-                    <span
-                      className={`px-3 py-1 text-xs border capitalize ${
-                        statusClass[app.status] ||
-                        "bg-gray-50 text-gray-700 border-gray-100"
-                      }`}
-                    >
-                      {app.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                  </h3>
+                  <p className="text-sm text-gray-500">
+                    {app.company} • {app.location}
+                  </p>
+                </div>
 
-              {apps.length === 0 && (
-                <tr>
-                  <td colSpan="5" className="px-5 py-8 text-center text-gray-500">
-                    You have not applied to any jobs yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
+                <span
+                  className={`h-fit px-3 py-1 text-xs border capitalize ${
+                    statusClass[app.status] ||
+                    "bg-gray-50 text-gray-700 border-gray-100"
+                  }`}
+                >
+                  {app.status}
+                </span>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-xs text-gray-400">Required Skills</p>
+                <p className="text-sm text-gray-700">
+                  {app.skills || "Not mentioned"}
+                </p>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-xs text-gray-400">ATS Score</p>
+                <p className="text-2xl font-bold text-gray-900">
+                  {app.ats_score ?? 0}%
+                </p>
+
+                <div className="h-2 bg-gray-100 rounded-full mt-2">
+                  <div
+                    className="h-2 bg-indigo-600 rounded-full"
+                    style={{ width: `${app.ats_score ?? 0}%` }}
+                  />
+                </div>
+              </div>
+
+              <p className="text-sm text-gray-600 mt-4">
+                {app.ai_summary || "AI feedback pending."}
+              </p>
+
+              <p className="text-sm font-medium text-indigo-600 mt-2">
+                {app.ai_recommendation || "Pending AI interview"}
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link
+                  to="/ai-interview"
+                  className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium"
+                >
+                  Start AI Interview
+                </Link>
+
+                <Link
+                  to={`/candidate/interview-reports/${app.id}`}
+                  className="px-4 py-2 border text-sm font-medium"
+                >
+                  View Report
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

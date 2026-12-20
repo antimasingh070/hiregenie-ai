@@ -13,6 +13,7 @@ function EditProfile() {
     email: "",
     phone: "",
     role: "",
+    resume_filename: "",
   });
 
   const [loading, setLoading] = useState(true);
@@ -28,6 +29,7 @@ function EditProfile() {
           email: res.data.email || "",
           phone: res.data.phone || "",
           role: res.data.role || "",
+          resume_filename: res.data.resume_filename || "",
         });
       })
       .catch((err) => {
@@ -65,7 +67,7 @@ function EditProfile() {
     <div className="space-y-6">
       <PageHeader
         title="Edit Profile"
-        subtitle="Update your personal information and account details."
+        subtitle="Update your personal information and role-based details."
         action={
           <button
             onClick={() => navigate("/profile")}
@@ -77,32 +79,20 @@ function EditProfile() {
       />
 
       <form onSubmit={submit} className="bg-white border p-6 space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div>
-            <label className="text-sm font-medium text-gray-700">
-              First Name
-            </label>
-            <input
-              className="mt-1 w-full px-4 py-3 border text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-              value={form.first_name}
-              onChange={(e) =>
-                setForm({ ...form, first_name: e.target.value })
-              }
-            />
-          </div>
+        <h2 className="font-semibold text-gray-900">Basic Information</h2>
 
-          <div>
-            <label className="text-sm font-medium text-gray-700">
-              Last Name
-            </label>
-            <input
-              className="mt-1 w-full px-4 py-3 border text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-              value={form.last_name}
-              onChange={(e) =>
-                setForm({ ...form, last_name: e.target.value })
-              }
-            />
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <Input
+            label="First Name"
+            value={form.first_name}
+            onChange={(value) => setForm({ ...form, first_name: value })}
+          />
+
+          <Input
+            label="Last Name"
+            value={form.last_name}
+            onChange={(value) => setForm({ ...form, last_name: value })}
+          />
 
           <div>
             <label className="text-sm font-medium text-gray-700">Email</label>
@@ -116,14 +106,11 @@ function EditProfile() {
             </p>
           </div>
 
-          <div>
-            <label className="text-sm font-medium text-gray-700">Phone</label>
-            <input
-              className="mt-1 w-full px-4 py-3 border text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-              value={form.phone || ""}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            />
-          </div>
+          <Input
+            label="Phone"
+            value={form.phone}
+            onChange={(value) => setForm({ ...form, phone: value })}
+          />
 
           <div>
             <label className="text-sm font-medium text-gray-700">Role</label>
@@ -132,8 +119,31 @@ function EditProfile() {
               className="mt-1 w-full px-4 py-3 border text-sm bg-gray-100 text-gray-500 capitalize"
               value={form.role}
             />
+            <p className="text-xs text-gray-400 mt-1">
+              Role is assigned by platform.
+            </p>
           </div>
         </div>
+
+        {form.role === "candidate" && (
+          <div className="bg-indigo-50 border border-indigo-100 p-4 text-sm text-indigo-700">
+            Updating Resume is mendatory. Please upload below
+          </div>
+        )}
+
+        {form.role === "recruiter" && (
+          <div className="bg-indigo-50 border border-indigo-100 p-4 text-sm text-indigo-700">
+            Recruiter profile basic contact information ke liye use hoti hai.
+            Job posting aur applications recruiter dashboard se manage hote hain.
+          </div>
+        )}
+
+        {form.role === "admin" && (
+          <div className="bg-indigo-50 border border-indigo-100 p-4 text-sm text-indigo-700">
+            Admin profile me personal info update kar sakte ho. Admin access
+            system role ke basis par controlled hai.
+          </div>
+        )}
 
         <div className="flex justify-end gap-3">
           <button
@@ -155,6 +165,19 @@ function EditProfile() {
       </form>
 
       {form.role === "candidate" && <ResumeUpload />}
+    </div>
+  );
+}
+
+function Input({ label, value, onChange }) {
+  return (
+    <div>
+      <label className="text-sm font-medium text-gray-700">{label}</label>
+      <input
+        className="mt-1 w-full px-4 py-3 border text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }
